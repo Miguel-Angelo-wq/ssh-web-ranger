@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# web-ranger [start|stop|restart|status|url|run]
+set -euo pipefail
+ROOT="$(dirname "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")")"
+export WEB_RANGER_PORT="${WEB_RANGER_PORT:-8390}"
+CONF="${WEB_RANGER_CONFIG:-$HOME/.config/ssh-web-ranger}"
+export WEB_RANGER_CONFIG="$CONF"
+PIDFILE="$CONF/$WEB_RANGER_PORT.pid"; LOG="$CONF/$WEB_RANGER_PORT.log"
+NODE="$(command -v node || echo "$HOME/.local/bin/node")"
+mkdir -p "$CONF"; chmod 700 "$CONF"
+# libuv's default of 4 I/O threads is slow for listing huge directories
+export UV_THREADPOOL_SIZE="${UV_THREADPOOL_SIZE:-24}"
+
+# The pid must still be *our* server, not an unrelated process that reused the number.
+running() {
+  [[ -f $PIDFILE ]] || return 1
+  local pid; pid="$(<"$PIDFILE")"
+  [[ $pid =~ ^[0-9]+$ ]] && grep -qaF "$ROOT/server/main.js" "/proc/$pid/cmdline" 2>/dev/null
+}
+url() { echo "http://localhost:$WEB_RANGER_PORT/?token=$(<"$CONF/token")"; }
+start() {
+  if ! running; then
+    setsid "$NODE" "$ROOT/server/main.js" >"$LOG" 2>&1 </dev/null &
+    echo $! >"$PIDFILE"
+    for _ in {1..50}; do
+      grep -q '^listening' "$LOG" 2>/dev/null && break
+      running || sleep 0.1
+      kill -0 "$(<"$PIDFILE")" 2>/dev/null || { echo "web-ranger failed to start:"; cat "$LOG"; rm -f "$PIDFILE"; exit 1; }
+      sleep 0.1
+    done
+  fi
+  [[ ${1:-} == -q ]] && return 0
+  echo "web-ranger is running on server port $WEB_RANGER_PORT (loopback only)."
+  echo "From your computer:  ssh -L $WEB_RANGER_PORT:localhost:$WEB_RANGER_PORT <this server>"
+  echo "Then open:           $(url)"
+}
+stop() {
+  if running; then
+    local pid; pid="$(<"$PIDFILE")"; kill "$pid"
+    for _ in {1..30}; do running || break; sleep 0.1; done
+    echo stopped
+  else echo "not running"; fi
+  rm -f "$PIDFILE"
+}
+case "${1:-start}" in
+  start) start "${2:-}" ;;
+  stop) stop ;;
+  restart) stop; start ;;
+  status) running && echo "running (pid $(<"$PIDFILE"), port $WEB_RANGER_PORT)" || { echo "not running"; exit 1; } ;;
+  url) [[ -f $CONF/token ]] || { echo "run 'web-ranger start' first"; exit 1; }; url ;;
+  run) exec "$NODE" "$ROOT/server/main.js" ;;
+  *) echo "usage: web-ranger [start [-q]|stop|restart|status|url|run]"; exit 2 ;;
+esac
