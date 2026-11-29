@@ -534,6 +534,6 @@ setInterval(async () => {
 
 S.info = await api('info', {});
 const first = hashPath() || S.info.start;
-history.replaceState(null, '', '#' + encodeURI(first).replace(/#/g, '%23'));
+history.replaceState(null, '', '/#' + encodeURI(first).replace(/#/g, '%23'));
 S.cwd = first;
 await cd(first, undefined, { push: false });

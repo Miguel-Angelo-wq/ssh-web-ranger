@@ -42,11 +42,24 @@ stop() {
   else echo "not running"; fi
   rm -f "$PIDFILE"
 }
+# When the login service is installed, it owns the default port: control that instead.
+UNIT="$HOME/.config/systemd/user/web-ranger.service"
+if [[ -f $UNIT && $WEB_RANGER_PORT == 8390 ]]; then
+  export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+  running() { systemctl --user -q is-active web-ranger; }
+  start() {
+    systemctl --user start web-ranger
+    for _ in {1..50}; do [[ -f $CONF/token ]] && (exec 3<>/dev/tcp/127.0.0.1/8390) 2>/dev/null && break; sleep 0.1; done
+    if ! running; then systemctl --user status --no-pager web-ranger; exit 1; fi
+    [[ ${1:-} == -q ]] || { echo "web-ranger is running on port 8390"; url; }
+  }
+  stop() { systemctl --user stop web-ranger; echo stopped; }
+fi
 case "${1:-start}" in
   start) start "${2:-}" ;;
   stop) stop ;;
   restart) stop; start ;;
-  status) running && echo "running (pid $(<"$PIDFILE"), port $WEB_RANGER_PORT)" || { echo "not running"; exit 1; } ;;
+  status) running && echo "running (port $WEB_RANGER_PORT)" || { echo "not running"; exit 1; } ;;
   url) [[ -f $CONF/token ]] || { echo "run 'web-ranger start' first"; exit 1; }; url ;;
   run) exec "$NODE" "$ROOT/server/main.js" ;;
   *) echo "usage: web-ranger [start [-q]|stop|restart|status|url|run]"; exit 2 ;;

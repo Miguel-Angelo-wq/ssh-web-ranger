@@ -154,8 +154,12 @@ async function thumb(req, res, p, w) {
   res.end(b);
 }
 
-const LOGIN = `<!doctype html><meta charset=utf-8><title>web-ranger</title><body style="background:#111;color:#ccc;font:15px monospace;padding:3em">
-<p>Not authorised. On the server run <b style="color:#8f8">web-ranger url</b> and open the link it prints.`;
+const loginPage = (why) => `<!doctype html><meta charset=utf-8><title>web-ranger</title>
+<body style="background:#111;color:#ccc;font:15px monospace;padding:3em"><p style="color:#f99">${why}</p>
+<p>On the server run <b style="color:#8f8">bin/web-ranger url</b> and paste the link (or just the token) here:</p>
+<form action="/" method="get"><input name="token" type="password" autofocus autocomplete="off" style="width:34em;max-width:100%;font:inherit;padding:6px"> <button style="font:inherit;padding:6px 14px">Enter</button></form>`;
+/** Accept the token or the whole link, with whitespace picked up while copying. */
+const extractToken = (v) => v.replace(/\s+/g, '').replace(/^.*token=/, '');
 
 async function handle(req, res) {
   res.setHeader('x-content-type-options', 'nosniff');
@@ -167,16 +171,19 @@ async function handle(req, res) {
   if (url.pathname === '/ping') return send(req, res, 'web-ranger', 'text/plain');
 
   const given = url.searchParams.get('token');
-  if (url.pathname === '/' && given !== null && sameToken(given, token)) {
+  if (url.pathname === '/' && given !== null && sameToken(extractToken(given), token)) {
     res.writeHead(302, {
-      location: '/', 'cache-control': 'no-store',
+      location: '/?in=1', 'cache-control': 'no-store',
       'set-cookie': `${COOKIE}=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=31536000`,
     });
     return res.end();
   }
   if (!sameToken(cookie(req, COOKIE), token)) {
     res.writeHead(401, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
-    return res.end(LOGIN);
+    return res.end(loginPage(
+      given !== null ? 'That token is not correct. It may have been cut off when copied.'
+        : url.searchParams.has('in') ? 'The token was right, but this browser did not keep the login cookie. Allow cookies for this address.'
+          : 'This address has no login yet (no token in the link).'));
   }
 
   const st = STATIC[url.pathname];

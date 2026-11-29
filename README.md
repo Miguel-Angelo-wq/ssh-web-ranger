@@ -23,8 +23,13 @@ Open the printed `http://localhost:8390/?token=...` once; a cookie keeps you log
 afterwards `http://localhost:8390/` is enough. If 8390 is taken on your computer, use
 `ssh -L 9000:localhost:8390` and open port 9000.
 
-Optional: `ln -s "$PWD/bin/web-ranger" ~/.local/bin/`, and add `web-ranger start -q` to
-`~/.bash_profile` on the server to start it at every login.
+Start at login: a systemd user service, `~/.config/systemd/user/web-ranger.service`, enabled with
+`systemctl --user enable web-ranger`. It runs from your first login until your last session ends.
+While it is installed, `start`/`stop`/`restart`/`status` on port 8390 control the service.
+Logs: `journalctl --user -u web-ranger`. Undo: `systemctl --user disable --now web-ranger`
+and delete that file.
+
+Optional: `ln -s "$PWD/bin/web-ranger" ~/.local/bin/`.
 
 Commands: `start [-q] | stop | restart | status | url | run` (foreground).
 Press `?` in the page for the keys. `v` is the thumbnail grid.
