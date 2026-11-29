@@ -10,13 +10,13 @@ On the server (leaves it running in the background; safe to repeat):
 
 On your computer, forward the port each time you connect:
 
-    ssh -L 8390:localhost:8390 miguel@server
+    ssh -L 8390:localhost:8390 user@server
 
 or permanently in `~/.ssh/config` there:
 
     Host myserver
         HostName <address>
-        User miguel
+        User user
         LocalForward 8390 localhost:8390
 
 Open the printed `http://localhost:8390/?token=...` once; a cookie keeps you logged in, so
@@ -46,7 +46,7 @@ Press `?` in the page for the keys. `v` is the thumbnail grid.
 
 ## Security
 
-Listens on 127.0.0.1 only. Since other accounts on the server can also reach loopback ports,
+Listens on 127.0.0.1 (localhost) only. Since other accounts on the server can also reach loopback ports,
 every request needs the token (stored with mode 600). Anyone with the link can read whatever
 your user can. To revoke it, delete the token file and run `web-ranger restart`.
 There are no write, rename or delete operations.
