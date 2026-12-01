@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { arrange, human, naturalKey } from '../public/lib.js';
+import { arrange, human, naturalKey, pathCandidates } from '../public/lib.js';
 import { hostOk } from '../server/auth.js';
 import { cleanPath, decodeName, encodePath } from '../server/paths.js';
 
@@ -28,3 +28,15 @@ test('host check', () => {
   assert.ok(!hostOk('evil.com') && !hostOk('localhost.evil.com') && !hostOk(undefined));
 });
 test('human', () => { assert.equal(human(1536), '1.50 K'); assert.equal(human(12), '12 B'); });
+test('pasted paths', () => {
+  const c = (t) => pathCandidates(t, '/cwd', '/home/me');
+  assert.deepEqual(c(' /a/b/ \n'), ['/a/b']);
+  assert.deepEqual(c('~/x'), ['/home/me/x']);
+  assert.deepEqual(c('../y'), ['/y']);
+  assert.deepEqual(c(''), []);
+  assert.ok(c('"/a b"').includes('/a b'));
+  assert.ok(c('/a\\ b').includes('/a b'));
+  assert.ok(c('file:///a%20b').includes('/a b'));
+  assert.ok(c('me@srv:/a/b').includes('/a/b'));
+  assert.deepEqual(c('/a/f.py:12:3'), ['/a/f.py:12:3', '/a/f.py']);
+});

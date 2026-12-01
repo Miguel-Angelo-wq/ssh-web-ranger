@@ -3,7 +3,9 @@
 [hidden] { display:none !important; }
 html,body { height:100%; margin:0; }
 body { display:flex; flex-direction:column; background:var(--bg); color:var(--fg); font:13px/22px "JetBrains Mono","Fira Code",ui-monospace,Menlo,Consolas,monospace; overflow:hidden; }
-header { padding:4px 10px; white-space:nowrap; overflow:hidden; background:var(--bg2); border-bottom:1px solid var(--line); flex:none; }
+header { display:flex; align-items:center; gap:12px; padding:4px 10px; white-space:nowrap; background:var(--bg2); border-bottom:1px solid var(--line); flex:none; }
+#crumbs { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; }
+#pathbox { flex:0 1 38%; min-width:160px; height:24px; padding:0 8px; background:var(--bg); color:var(--fg); border:1px solid var(--line); border-radius:4px; font:inherit; outline:none; } #pathbox:focus { border-color:var(--dir); } #pathbox.bad { border-color:var(--err); } #pathbox::placeholder { color:var(--dim); }
 header .user { color:var(--ok); font-weight:bold; margin-right:8px; }
 header a { color:var(--dir); cursor:pointer; } header a:hover { text-decoration:underline; }
 header .file { color:var(--fg); font-weight:bold; }

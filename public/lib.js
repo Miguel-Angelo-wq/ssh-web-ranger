@@ -55,3 +55,29 @@ export function hexdump(bytes) {
   }
   return L.join('\n');
 }
+
+/** Absolute paths a pasted text may mean, likeliest first (the literal text wins). */
+export function pathCandidates(text, cwd, home) {
+  const line = text.split(/[\r\n]+/).map((s) => s.trim()).find(Boolean) ?? '';
+  const forms = [line];
+  const add = (s) => { if (s && !forms.includes(s)) forms.push(s); };
+  const quoted = /^(['"`])(.*)\1$/.exec(line);
+  if (quoted) add(quoted[2]);
+  if (/^file:\/\//.test(line)) {
+    try { add(decodeURIComponent(line.replace(/^file:\/\/[^/]*/, ''))); } catch { /* malformed escape */ }
+  }
+  add(/^[\w.-]+(?:@[\w.-]+)?:([/~].*)$/.exec(line)?.[1]); // scp style host:/path
+  for (const f of [...forms]) if (f.includes('\\')) add(f.replace(/\\(.)/g, '$1')); // shell escapes
+  for (const f of [...forms]) add(/^(.+?)(?::\d+){1,2}:?$/.exec(f)?.[1]); // file:line:col
+  const out = [];
+  for (let p of forms) {
+    if (!p) continue;
+    if (p === '~' || p.startsWith('~/')) p = home + p.slice(1);
+    if (!p.startsWith('/')) p = join(cwd, p);
+    const parts = [];
+    for (const s of p.split('/')) { if (s === '..') parts.pop(); else if (s && s !== '.') parts.push(s); }
+    p = '/' + parts.join('/');
+    if (!out.includes(p)) out.push(p);
+  }
+  return out;
+}

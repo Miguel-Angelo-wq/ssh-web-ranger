@@ -1,4 +1,4 @@
-import { NATIVE, arrange, basename, dirname, extOf, hexdump, human, join, naturalKey, show, typeOf } from './lib.js';
+import { NATIVE, arrange, basename, dirname, extOf, hexdump, human, join, naturalKey, pathCandidates, show, typeOf } from './lib.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
@@ -419,16 +419,48 @@ function find(text, from, d = 1) {
 function next(d) { const i = find(S.search, S.cur + d, d); if (i >= 0) move(i); else if (S.search) notify('no match'); }
 function setFilter(v) { S.filter = v; rearrange(); }
 async function goto(text) {
-  let p = text.trim();
-  if (!p) return;
-  if (p === '~' || p.startsWith('~/')) p = S.info.home + p.slice(1);
-  if (!p.startsWith('/')) p = join(S.cwd, p);
-  const parts = [];
-  for (const s of p.split('/')) { if (s === '..') parts.pop(); else if (s && s !== '.') parts.push(s); }
-  p = '/' + parts.join('/');
-  try { await api('list', { path: p, limit: 1 }); cd(p); }
-  catch (e) { if (e.message === 'not a directory') cd(dirname(p), basename(p)); else notify(`${p}: ${e.message}`); }
+  const tries = pathCandidates(text, S.cwd, S.info.home);
+  let why = 'not a path';
+  for (const p of tries) {
+    try {
+      const dir = await api('list', { path: p, limit: 1 }).then(() => true, (e) => { if (e.message !== 'not a directory') throw e; return false; });
+      if (dir) { leave(); await cd(p); return true; }
+      // A file: open its directory with the cursor on it.
+      const name = basename(p), up = dirname(p), r = await api('list', { path: up });
+      if (!r.entries.some((e) => e[0] === name)) throw new ApiError('no such file or directory');
+      leave();
+      if (!arrange([{ name, kind: 'f' }], S.opts).length) { S.opts.hidden = true; store.set('opts', S.opts); }
+      await cd(up, name);
+      return true;
+    } catch (e) { if (why === 'not a path') why = e.message; }
+  }
+  notify(tries.length ? `${show(tries[0])}: ${why}` : why);
+  return false;
 }
+function leave() { S.filter = ''; if (S.viewer) closeViewer(); }
+const box = $('pathbox');
+async function gotoBox(text) {
+  box.value = text;
+  box.classList.remove('bad');
+  if (await goto(text)) { box.value = ''; box.blur(); } else { box.classList.add('bad'); box.focus(); box.select(); }
+}
+box.onkeydown = (ev) => {
+  ev.stopPropagation(); // typing here must not trigger shortcuts
+  if (ev.key === 'Enter') { ev.preventDefault(); if (box.value.trim()) gotoBox(box.value); }
+  if (ev.key === 'Escape') { box.value = ''; box.classList.remove('bad'); box.blur(); }
+};
+box.oninput = () => box.classList.remove('bad');
+// Ctrl+V goes straight there, from the box (unless editing inside longer text) or anywhere else.
+addEventListener('paste', (ev) => {
+  const t = ev.target;
+  if (P || (t instanceof HTMLInputElement && t !== box)) return;
+  const all = box.selectionStart === 0 && box.selectionEnd === box.value.length;
+  if (t === box && box.value && !all) return;
+  const text = ev.clipboardData?.getData('text/plain') ?? '';
+  if (!text.trim()) return;
+  ev.preventDefault();
+  gotoBox(text.trim());
+});
 async function copy(t) {
   try { await navigator.clipboard.writeText(t); notify('copied ' + t); } catch { prompt('copy:', t, {}); }
 }
@@ -446,7 +478,7 @@ const HELP = `  ssh-web-ranger  (read-only)
   gg G  Ctrl-d/u  J/K  PgUp/PgDn   jump
   H L                history back / forward
   gh gr gs           home / root / start directory
-  :                  go to path
+  :  or Ctrl-V       go to path / paste a path
   m<key>  \`<key>     set / jump to bookmark
 
   v                  thumbnail grid on/off      +/-  thumbnail size
